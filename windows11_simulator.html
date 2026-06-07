@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Windows 11 Simulator</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; background: #000; }
+#desktop {
+  width: 100vw; height: 100vh;
+  background: linear-gradient(135deg, #0f3460 0%, #16213e 40%, #0f3460 100%);
+  position: relative; overflow: hidden; display: flex; flex-direction: column;
+}
+#wallpaper-overlay {
+  position: absolute; inset: 0;
+  background: radial-gradient(ellipse at 30% 60%, rgba(79,140,255,0.15) 0%, transparent 60%),
+              radial-gradient(ellipse at 70% 30%, rgba(120,80,255,0.1) 0%, transparent 50%);
+  pointer-events: none; z-index: 0;
+}
+#desktop-area { flex: 1; position: relative; z-index: 1; }
+.desktop-icon {
+  position: absolute; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  cursor: pointer; padding: 8px; border-radius: 6px; width: 80px; text-align: center;
+  transition: background 0.15s;
+}
+.desktop-icon:hover { background: rgba(255,255,255,0.15); }
+.desktop-icon .icon-img { font-size: 38px; line-height: 1; }
+.desktop-icon .icon-label { font-size: 12px; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,0.9); word-break: break-word; }
+
+/* Taskbar */
+#taskbar {
+  height: 48px; background: rgba(10,10,30,0.88); backdrop-filter: blur(20px);
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 12px; z-index: 1000; position: relative; border-top: 1px solid rgba(255,255,255,0.1);
+}
+#taskbar-center { display: flex; align-items: center; gap: 4px; }
+.tb-btn {
+  width: 42px; height: 40px; border-radius: 6px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 22px; transition: background 0.15s; position: relative;
+}
+.tb-btn:hover { background: rgba(255,255,255,0.12); }
+.tb-btn.active { background: rgba(255,255,255,0.18); }
+.tb-btn.active::after {
+  content: ''; position: absolute; bottom: 2px; left: 50%; transform: translateX(-50%);
+  width: 18px; height: 3px; background: #60a5fa; border-radius: 2px;
+}
+#taskbar-right { display: flex; align-items: center; gap: 8px; }
+#clock { color: #fff; font-size: 12px; text-align: center; line-height: 1.5; cursor: pointer; padding: 4px 10px; border-radius: 6px; }
+#clock:hover { background: rgba(255,255,255,0.1); }
+#sys-icons { display: flex; gap: 4px; align-items: center; }
+.sys-icon { color: rgba(255,255,255,0.85); font-size: 16px; cursor: pointer; padding: 5px; border-radius: 4px; }
+.sys-icon:hover { background: rgba(255,255,255,0.1); }
+
+/* Windows */
+.window {
+  position: absolute; background: rgba(28,30,48,0.97); backdrop-filter: blur(30px);
+  border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; overflow: hidden;
+  box-shadow: 0 24px 70px rgba(0,0,0,0.7); min-width: 320px; min-height: 200px;
+  display: flex; flex-direction: column; transition: box-shadow 0.2s;
+}
+.window.hidden { display: none; }
+.win-titlebar {
+  height: 36px; background: rgba(18,20,38,0.95); display: flex; align-items: center;
+  padding: 0 12px; cursor: move; flex-shrink: 0; border-bottom: 1px solid rgba(255,255,255,0.08);
+}
+.win-icon { font-size: 16px; margin-right: 8px; }
+.win-title { color: #d8d8d8; font-size: 12px; flex: 1; }
+.win-controls { display: flex; gap: 0; }
+.wc {
+  width: 36px; height: 28px; display: flex; align-items: center; justify-content: center;
+  cursor: pointer; font-size: 12px; color: rgba(255,255,255,0.65); transition: background 0.15s;
+}
+.wc:last-child { border-radius: 0 8px 0 0; }
+.wc:hover { background: rgba(255,255,255,0.12); color: #fff; }
+.wc.close:hover { background: #e81123; color: #fff; }
+.win-body { flex: 1; overflow: auto; position: relative; }
+
+/* Start Menu */
+#start-menu {
+  position: absolute; bottom: 52px; left: 50%; transform: translateX(-50%);
+  width: 620px; background: rgba(18,20,40,0.97); backdrop-filter: blur(40px);
+  border: 1px solid rgba(255,255,255,0.15); border-radius: 14px;
+  padding: 22px; z-index: 2000; box-shadow: 0 32px 90px rgba(0,0,0,0.75);
+  display: none;
+}
+#start-menu.visible { display: block; }
+.sm-search {
+  width: 100%; padding: 10px 18px; border-radius: 8px;
+  background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14);
+  color: #fff; font-size: 14px; outline: none; margin-bottom: 18px; font-family: 'Segoe UI', sans-serif;
+}
+.sm-search::placeholder { color: rgba(255,255,255,0.4); }
+.sm-section { font-size: 11px; color: rgba(255,255,255,0.45); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 1.2px; }
+.sm-apps { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 18px; }
+.sm-app { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px; border-radius: 8px; cursor: pointer; transition: background 0.15s; }
+.sm-app:hover { background: rgba(255,255,255,0.1); }
+.sm-app .ai { font-size: 28px; }
+.sm-app span { font-size: 11px; color: rgba(255,255,255,0.8); text-align: center; }
+.sm-bottom { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid rgba(255,255,255,0.08); padding-top: 14px; }
+.sm-user { display: flex; align-items: center; gap: 10px; color: #fff; font-size: 13px; cursor: pointer; padding: 6px 10px; border-radius: 8px; transition: background 0.15s; }
+.sm-user:hover { background: rgba(255,255,255,0.08); }
+.sm-avatar { width: 30px; height: 30px; border-radius: 50%; background: #3b82f6; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; color: #fff; }
+.sm-power { background: rgba(255,255,255,0.08); border: none; border-radius: 6px; width: 34px; height: 34px; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 18px; color: rgba(255,255,255,0.7); transition: background 0.15s; }
+.sm-power:hover { background: rgba(255,80,80,0.25); color: #f87171; }
+
+/* Notification Panel */
+.notif-panel {
+  position: absolute; bottom: 52px; right: 0; width: 370px;
+  background: rgba(18,20,40,0.97); backdrop-filter: blur(40px);
+  border: 1px solid rgba(255,255,255,0.13); border-radius: 14px;
+  padding: 18px; z-index: 2000; box-shadow: 0 24px 70px rgba(0,0,0,0.7); display: none;
+}
+.notif-panel.visible { display: block; }
+.notif-title { color: #fff; font-size: 15px; font-weight: 500; margin-bottom: 12px; }
+.notif-item { background: rgba(255,255,255,0.06); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; border: 1px solid rgba(255,255,255,0.06); }
+.notif-item h4 { color: #e0e0e0; font-size: 13px; font-weight: 500; }
+.notif-item p { color: rgba(255,255,255,0.45); font-size: 12px; margin-top: 3px; }
+.quick-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.qt { background: rgba(255,255,255,0.07); border-radius: 8px; padding: 12px 14px; cursor: pointer; transition: background 0.15s; display: flex; align-items: center; gap: 10px; border: 1px solid rgba(255,255,255,0.06); }
+.qt:hover { background: rgba(255,255,255,0.12); }
+.qt.on { background: rgba(96,165,250,0.22); border-color: rgba(96,165,250,0.3); }
+.qt span:first-child { font-size: 20px; }
+.qt span:last-child { font-size: 12px; color: rgba(255,255,255,0.8); }
+
+/* File Explorer */
+.file-item { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 4px; cursor: pointer; }
+.file-item:hover { background: rgba(255,255,255,0.08); }
+.file-item .fi { font-size: 18px; }
+.file-item span { color: #ccc; font-size: 13px; }
+.addr-bar { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-radius: 5px; color: #aaa; font-size: 12px; padding: 5px 12px; margin: 8px 12px; }
+.toolbar { display: flex; gap: 4px; padding: 6px 10px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; }
+.tb-action { background: rgba(255,255,255,0.07); border: none; border-radius: 4px; color: #ccc; font-size: 12px; padding: 5px 12px; cursor: pointer; font-family: 'Segoe UI', sans-serif; transition: background 0.15s; }
+.tb-action:hover { background: rgba(255,255,255,0.14); }
+
+/* Settings */
+.setting-card { background: rgba(255,255,255,0.05); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; display: flex; align-items: center; gap: 14px; cursor: pointer; transition: background 0.15s; border: 1px solid rgba(255,255,255,0.06); }
+.setting-card:hover { background: rgba(255,255,255,0.09); }
+</style>
+</head>
+<body>
+<div id="desktop">
+  <div id="wallpaper-overlay"></div>
+  <div id="desktop-area">
+    <div class="desktop-icon" style="top:20px;left:20px" ondblclick="openApp('fileexplorer')">
+      <div class="icon-img">📁</div><div class="icon-label">File Explorer</div>
+    </div>
+    <div class="desktop-icon" style="top:120px;left:20px" ondblclick="openApp('notepad')">
+      <div class="icon-img">📝</div><div class="icon-label">Notepad</div>
+    </div>
+    <div class="desktop-icon" style="top:220px;left:20px" ondblclick="openApp('calculator')">
+      <div class="icon-img">🔢</div><div class="icon-label">Calculator</div>
+    </div>
+    <div class="desktop-icon" style="top:320px;left:20px" ondblclick="openApp('settings')">
+      <div class="icon-img">⚙️</div><div class="icon-label">Settings</div>
+    </div>
+    <div class="desktop-icon" style="top:420px;left:20px" ondblclick="openApp('browser')">
+      <div class="icon-img">🌐</div><div class="icon-label">Browser</div>
+    </div>
+    <div class="desktop-icon" style="top:20px;left:110px" ondblclick="openApp('paint')">
+      <div class="icon-img">🎨</div><div class="icon-label">Paint</div>
+    </div>
+
+    <!-- Notepad Window -->
+    <div id="win-notepad" class="window hidden" style="width:520px;height:400px;top:80px;left:160px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-notepad')">
+        <span class="win-icon">📝</span><span class="win-title">Notepad — Untitled</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('notepad')" title="Minimize">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('notepad')" title="Maximize">&#9633;</div>
+          <div class="wc close" onclick="closeWin('notepad')" title="Close">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="padding:0; display:flex; flex-direction:column;">
+        <div style="display:flex;gap:4px;padding:4px 8px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(15,17,30,0.6);">
+          <button class="tb-action">File</button>
+          <button class="tb-action">Edit</button>
+          <button class="tb-action">Format</button>
+          <button class="tb-action">View</button>
+          <button class="tb-action">Help</button>
+        </div>
+        <textarea id="notepad-text" style="flex:1;width:100%;background:rgba(12,14,26,0.95);border:none;outline:none;color:#d4d4d4;font-size:14px;font-family:'Consolas',monospace;padding:14px;resize:none;line-height:1.7;user-select:text;">Welcome to Windows 11 Simulator Notepad!
+
+Start typing your notes here...
+
+Features:
+• Fully editable text area
+• Draggable window
+• Minimise and close support
+
+This is a standalone HTML simulation of Windows 11.
+Open it in any browser — no installation required!
+</textarea>
+      </div>
+    </div>
+
+    <!-- Calculator Window -->
+    <div id="win-calculator" class="window hidden" style="width:310px;height:480px;top:80px;left:220px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-calculator')">
+        <span class="win-icon">🔢</span><span class="win-title">Calculator</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('calculator')">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('calculator')">&#9633;</div>
+          <div class="wc close" onclick="closeWin('calculator')">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="padding:14px;background:rgba(14,16,30,0.97);">
+        <div style="background:rgba(0,0,0,0.35);border-radius:8px;padding:14px;text-align:right;margin-bottom:12px;">
+          <div id="calc-expr" style="color:rgba(255,255,255,0.4);font-size:13px;min-height:20px;"></div>
+          <div id="calc-val" style="color:#fff;font-size:36px;font-weight:300;overflow:hidden;text-overflow:ellipsis;">0</div>
+        </div>
+        <div id="calc-grid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:7px;"></div>
+      </div>
+    </div>
+
+    <!-- File Explorer Window -->
+    <div id="win-fileexplorer" class="window hidden" style="width:600px;height:420px;top:100px;left:180px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-fileexplorer')">
+        <span class="win-icon">📁</span><span class="win-title">File Explorer</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('fileexplorer')">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('fileexplorer')">&#9633;</div>
+          <div class="wc close" onclick="closeWin('fileexplorer')">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="background:rgba(16,18,34,0.98); display:flex; flex-direction:column;">
+        <div class="toolbar">
+          <button class="tb-action">✂ Cut</button>
+          <button class="tb-action">📋 Copy</button>
+          <button class="tb-action">📌 Paste</button>
+          <button class="tb-action">🗑 Delete</button>
+          <button class="tb-action">📄 New</button>
+          <button class="tb-action" style="margin-left:auto">⊞ View</button>
+        </div>
+        <div class="addr-bar">📁  This PC  ›  Documents</div>
+        <div style="display:flex;flex:1;overflow:hidden;">
+          <div style="width:150px;border-right:1px solid rgba(255,255,255,0.08);padding:8px;overflow-y:auto;">
+            <div style="font-size:11px;color:#666;padding:4px 8px;margin-bottom:4px;">QUICK ACCESS</div>
+            <div class="file-item"><span class="fi">🖥️</span><span>This PC</span></div>
+            <div class="file-item"><span class="fi">🌐</span><span>Network</span></div>
+            <div class="file-item"><span class="fi">⭐</span><span>Favourites</span></div>
+            <div class="file-item"><span class="fi">🕒</span><span>Recent</span></div>
+            <div class="file-item"><span class="fi">🗑️</span><span>Recycle Bin</span></div>
+            <div style="font-size:11px;color:#666;padding:4px 8px;margin:8px 0 4px;">DEVICES</div>
+            <div class="file-item"><span class="fi">💻</span><span>C: Drive</span></div>
+            <div class="file-item"><span class="fi">💿</span><span>D: Drive</span></div>
+          </div>
+          <div style="flex:1;padding:8px;overflow-y:auto;">
+            <div class="file-item"><span class="fi">📁</span><span>Documents</span></div>
+            <div class="file-item"><span class="fi">📁</span><span>Downloads</span></div>
+            <div class="file-item"><span class="fi">📁</span><span>Pictures</span></div>
+            <div class="file-item"><span class="fi">📁</span><span>Music</span></div>
+            <div class="file-item"><span class="fi">📁</span><span>Videos</span></div>
+            <div class="file-item"><span class="fi">📁</span><span>Desktop</span></div>
+            <div class="file-item"><span class="fi">📄</span><span>readme.txt</span></div>
+            <div class="file-item"><span class="fi">🖼️</span><span>wallpaper.jpg</span></div>
+            <div class="file-item"><span class="fi">📊</span><span>report.xlsx</span></div>
+            <div class="file-item"><span class="fi">📝</span><span>notes.docx</span></div>
+            <div class="file-item"><span class="fi">🎵</span><span>song.mp3</span></div>
+            <div class="file-item"><span class="fi">🎬</span><span>video.mp4</span></div>
+          </div>
+        </div>
+        <div style="height:24px;background:rgba(10,12,24,0.8);border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;padding:0 12px;">
+          <span style="font-size:11px;color:#666;">12 items  |  3.2 GB free</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Window -->
+    <div id="win-settings" class="window hidden" style="width:620px;height:460px;top:80px;left:160px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-settings')">
+        <span class="win-icon">⚙️</span><span class="win-title">Settings</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('settings')">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('settings')">&#9633;</div>
+          <div class="wc close" onclick="closeWin('settings')">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="background:rgba(16,18,34,0.98);display:flex;">
+        <div style="width:190px;border-right:1px solid rgba(255,255,255,0.08);padding:14px;overflow-y:auto;">
+          <div style="font-size:11px;color:#555;margin-bottom:8px;padding:0 6px;">SETTINGS</div>
+          <div class="file-item" style="border-radius:6px;background:rgba(96,165,250,0.1);"><span class="fi">🏠</span><span style="color:#60a5fa;">System</span></div>
+          <div class="file-item"><span class="fi">📱</span><span>Bluetooth</span></div>
+          <div class="file-item"><span class="fi">🌐</span><span>Network</span></div>
+          <div class="file-item"><span class="fi">🎨</span><span>Personalise</span></div>
+          <div class="file-item"><span class="fi">🖥️</span><span>Display</span></div>
+          <div class="file-item"><span class="fi">🔊</span><span>Sound</span></div>
+          <div class="file-item"><span class="fi">🔋</span><span>Power</span></div>
+          <div class="file-item"><span class="fi">🔒</span><span>Privacy</span></div>
+          <div class="file-item"><span class="fi">🛡️</span><span>Security</span></div>
+          <div class="file-item"><span class="fi">🔄</span><span>Windows Update</span></div>
+          <div class="file-item"><span class="fi">❓</span><span>About</span></div>
+        </div>
+        <div style="flex:1;padding:22px;overflow-y:auto;">
+          <div style="color:#fff;font-size:20px;font-weight:400;margin-bottom:4px;">System</div>
+          <div style="color:#666;font-size:13px;margin-bottom:22px;">Priyanka's PC · Windows 11 Pro</div>
+          <div class="setting-card">
+            <span style="font-size:28px;">🖥️</span>
+            <div><div style="color:#ccc;font-size:14px;font-weight:500;">Display</div><div style="color:#666;font-size:12px;margin-top:2px;">1920 × 1080 · 60 Hz · 100% scale</div></div>
+            <span style="color:#555;margin-left:auto;">›</span>
+          </div>
+          <div class="setting-card">
+            <span style="font-size:28px;">🔊</span>
+            <div><div style="color:#ccc;font-size:14px;font-weight:500;">Sound</div><div style="color:#666;font-size:12px;margin-top:2px;">Output · Realtek Audio · Volume 75%</div></div>
+            <span style="color:#555;margin-left:auto;">›</span>
+          </div>
+          <div class="setting-card">
+            <span style="font-size:28px;">🔋</span>
+            <div><div style="color:#ccc;font-size:14px;font-weight:500;">Power & Sleep</div><div style="color:#666;font-size:12px;margin-top:2px;">Screen off after 10 min</div></div>
+            <span style="color:#555;margin-left:auto;">›</span>
+          </div>
+          <div class="setting-card">
+            <span style="font-size:28px;">💻</span>
+            <div><div style="color:#ccc;font-size:14px;font-weight:500;">About</div><div style="color:#666;font-size:12px;margin-top:2px;">Windows 11 Pro · Version 23H2 · Build 22631</div></div>
+            <span style="color:#555;margin-left:auto;">›</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Browser Window -->
+    <div id="win-browser" class="window hidden" style="width:660px;height:460px;top:80px;left:150px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-browser')">
+        <span class="win-icon">🌐</span><span class="win-title">Microsoft Edge — New Tab</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('browser')">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('browser')">&#9633;</div>
+          <div class="wc close" onclick="closeWin('browser')">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="background:rgba(14,16,30,0.98);display:flex;flex-direction:column;">
+        <div style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(10,12,24,0.8);">
+          <button class="tb-action">◀</button>
+          <button class="tb-action">▶</button>
+          <button class="tb-action">↻</button>
+          <div style="flex:1;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.1);border-radius:20px;padding:5px 16px;color:#999;font-size:13px;">🔒 &nbsp;https://www.bing.com</div>
+          <button class="tb-action">⭐</button>
+          <button class="tb-action">⋯</button>
+        </div>
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;">
+          <div style="font-size:48px;">🌐</div>
+          <div style="color:#fff;font-size:22px;font-weight:300;">Microsoft Edge</div>
+          <div style="color:#666;font-size:14px;">Simulated browser — type in the address bar above</div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:16px;">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;padding:12px;border-radius:8px;background:rgba(255,255,255,0.05);">
+              <span style="font-size:24px;">📰</span><span style="font-size:11px;color:#888;">News</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;padding:12px;border-radius:8px;background:rgba(255,255,255,0.05);">
+              <span style="font-size:24px;">🎥</span><span style="font-size:11px;color:#888;">YouTube</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;padding:12px;border-radius:8px;background:rgba(255,255,255,0.05);">
+              <span style="font-size:24px;">📧</span><span style="font-size:11px;color:#888;">Gmail</span>
+            </div>
+            <div style="display:flex;flex-direction:column;align-items:center;gap:6px;cursor:pointer;padding:12px;border-radius:8px;background:rgba(255,255,255,0.05);">
+              <span style="font-size:24px;">🛒</span><span style="font-size:11px;color:#888;">Amazon</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Paint Window -->
+    <div id="win-paint" class="window hidden" style="width:580px;height:440px;top:80px;left:170px;">
+      <div class="win-titlebar" onmousedown="startDrag(event,'win-paint')">
+        <span class="win-icon">🎨</span><span class="win-title">Paint — untitled</span>
+        <div class="win-controls">
+          <div class="wc" onclick="minimizeWin('paint')">&#8211;</div>
+          <div class="wc" onclick="maximizeWin('paint')">&#9633;</div>
+          <div class="wc close" onclick="closeWin('paint')">&#10005;</div>
+        </div>
+      </div>
+      <div class="win-body" style="background:rgba(14,16,30,0.98);display:flex;flex-direction:column;">
+        <div style="padding:6px 10px;border-bottom:1px solid rgba(255,255,255,0.08);display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+          <span style="font-size:11px;color:#666;margin-right:4px;">Tools:</span>
+          <button class="tb-action" id="tool-pen" onclick="setTool('pen')">✏️ Pen</button>
+          <button class="tb-action" onclick="setTool('eraser')">🧹 Eraser</button>
+          <button class="tb-action" onclick="clearCanvas()">🗑 Clear</button>
+          <span style="font-size:11px;color:#666;margin-left:8px;">Size:</span>
+          <input type="range" min="1" max="20" value="4" id="brush-size" style="width:70px;">
+          <span style="font-size:11px;color:#666;margin-left:8px;">Color:</span>
+          <input type="color" id="brush-color" value="#ffffff" style="width:30px;height:24px;border:none;background:none;cursor:pointer;padding:0;">
+        </div>
+        <div style="flex:1;overflow:hidden;position:relative;">
+          <canvas id="paint-canvas" style="display:block;cursor:crosshair;width:100%;height:100%;"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Menu -->
+  <div id="start-menu">
+    <input class="sm-search" type="text" placeholder="🔍  Search for apps, files, and settings..." id="sm-search-input">
+    <div class="sm-section">Pinned apps</div>
+    <div class="sm-apps">
+      <div class="sm-app" onclick="openApp('fileexplorer');toggleStart()"><div class="ai">📁</div><span>Explorer</span></div>
+      <div class="sm-app" onclick="openApp('notepad');toggleStart()"><div class="ai">📝</div><span>Notepad</span></div>
+      <div class="sm-app" onclick="openApp('calculator');toggleStart()"><div class="ai">🔢</div><span>Calculator</span></div>
+      <div class="sm-app" onclick="openApp('settings');toggleStart()"><div class="ai">⚙️</div><span>Settings</span></div>
+      <div class="sm-app" onclick="openApp('browser');toggleStart()"><div class="ai">🌐</div><span>Edge</span></div>
+      <div class="sm-app" onclick="openApp('paint');toggleStart()"><div class="ai">🎨</div><span>Paint</span></div>
+      <div class="sm-app"><div class="ai">📧</div><span>Mail</span></div>
+      <div class="sm-app"><div class="ai">📅</div><span>Calendar</span></div>
+      <div class="sm-app"><div class="ai">🎵</div><span>Music</span></div>
+      <div class="sm-app"><div class="ai">📺</div><span>Netflix</span></div>
+      <div class="sm-app"><div class="ai">🎮</div><span>Xbox</span></div>
+      <div class="sm-app"><div class="ai">🛡️</div><span>Security</span></div>
+    </div>
+    <div class="sm-bottom">
+      <div class="sm-user"><div class="sm-avatar">P</div>Priyanka</div>
+      <button class="sm-power" title="Power off" onclick="if(confirm('Shut down the simulator?')) document.body.innerHTML='<div style=background:#000;width:100vw;height:100vh;display:flex;align-items:center;justify-content:center><span style=color:#fff;font-size:18px;font-family:Segoe UI>Shutting down...</span></div>'">⏻</button>
+    </div>
+  </div>
+
+  <!-- Notification Panel -->
+  <div class="notif-panel" id="notif-panel">
+    <div class="notif-title">Notifications</div>
+    <div class="notif-item"><h4>⚙️ Windows Update</h4><p>Updates are available — restart to install</p></div>
+    <div class="notif-item"><h4>🛡️ Windows Security</h4><p>Defender scan complete — no threats found</p></div>
+    <div class="notif-item"><h4>📧 Mail</h4><p>You have 3 new messages</p></div>
+    <div class="notif-title" style="margin-top:16px;">Quick Settings</div>
+    <div class="quick-tiles">
+      <div class="qt on" id="qt-wifi" onclick="toggleQT('wifi')"><span>📶</span><span>Wi-Fi</span></div>
+      <div class="qt" id="qt-bt" onclick="toggleQT('bt')"><span>🔷</span><span>Bluetooth</span></div>
+      <div class="qt on" id="qt-dnd" onclick="toggleQT('dnd')"><span>🌙</span><span>Do Not Disturb</span></div>
+      <div class="qt" id="qt-dark" onclick="toggleQT('dark')"><span>🌑</span><span>Dark mode</span></div>
+    </div>
+    <div style="margin-top:14px;display:flex;align-items:center;gap:10px;">
+      <span style="font-size:12px;color:#666;">🔊</span>
+      <input type="range" min="0" max="100" value="70" style="flex:1;">
+      <span style="font-size:12px;color:#666;">70%</span>
+    </div>
+    <div style="margin-top:8px;display:flex;align-items:center;gap:10px;">
+      <span style="font-size:12px;color:#666;">☀️</span>
+      <input type="range" min="0" max="100" value="80" style="flex:1;">
+      <span style="font-size:12px;color:#666;">80%</span>
+    </div>
+  </div>
+
+  <!-- Taskbar -->
+  <div id="taskbar">
+    <div style="display:flex;gap:4px;align-items:center;">
+      <div class="sys-icon" title="Search">🔍</div>
+    </div>
+    <div id="taskbar-center">
+      <div class="tb-btn" onclick="toggleStart()" id="start-btn" title="Start">🪟</div>
+      <div class="tb-btn" onclick="openApp('fileexplorer')" id="tb-fileexplorer" title="File Explorer">📁</div>
+      <div class="tb-btn" onclick="openApp('browser')" id="tb-browser" title="Edge">🌐</div>
+      <div class="tb-btn" onclick="openApp('notepad')" id="tb-notepad" title="Notepad">📝</div>
+      <div class="tb-btn" onclick="openApp('calculator')" id="tb-calculator" title="Calculator">🔢</div>
+      <div class="tb-btn" onclick="openApp('paint')" id="tb-paint" title="Paint">🎨</div>
+      <div class="tb-btn" onclick="openApp('settings')" id="tb-settings" title="Settings">⚙️</div>
+    </div>
+    <div id="taskbar-right">
+      <div id="sys-icons">
+        <div class="sys-icon" title="Sound">🔊</div>
+        <div class="sys-icon" title="Network">📶</div>
+        <div class="sys-icon" title="Battery">🔋</div>
+      </div>
+      <div id="clock" onclick="toggleNotif()" title="Notifications & Quick Settings">
+        <div id="clock-time">00:00</div>
+        <div id="clock-date">Sun 07 Jun</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Clock
+function updateClock() {
+  const now = new Date();
+  document.getElementById('clock-time').textContent = now.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});
+  document.getElementById('clock-date').textContent = now.toLocaleDateString('en-GB',{weekday:'short',day:'2-digit',month:'short'});
+}
+updateClock(); setInterval(updateClock, 1000);
+
+// Window management
+const openWindows = {};
+let dragState = null, zTop = 100;
+
+function openApp(app) {
+  const win = document.getElementById('win-' + app);
+  if (!win) return;
+  win.classList.remove('hidden');
+  win.style.zIndex = ++zTop;
+  openWindows[app] = true;
+  const tb = document.getElementById('tb-' + app);
+  if (tb) tb.classList.add('active');
+  closeStart(); closeNotif();
+  if (app === 'paint') initPaint();
+}
+function closeWin(app) {
+  const win = document.getElementById('win-' + app);
+  if (win) win.classList.add('hidden');
+  openWindows[app] = false;
+  const tb = document.getElementById('tb-' + app);
+  if (tb) tb.classList.remove('active');
+}
+function minimizeWin(app) { closeWin(app); }
+function maximizeWin(app) {
+  const win = document.getElementById('win-' + app);
+  if (!win) return;
+  if (win.dataset.maximized === '1') {
+    win.style.left = win.dataset.ox; win.style.top = win.dataset.oy;
+    win.style.width = win.dataset.ow; win.style.height = win.dataset.oh;
+    win.dataset.maximized = '0';
+  } else {
+    win.dataset.ox = win.style.left||'80px'; win.dataset.oy = win.style.top||'80px';
+    win.dataset.ow = win.offsetWidth+'px'; win.dataset.oh = win.offsetHeight+'px';
+    win.style.left='0'; win.style.top='0';
+    win.style.width = '100%'; win.style.height = (document.getElementById('desktop').offsetHeight-48)+'px';
+    win.dataset.maximized = '1';
+  }
+}
+function startDrag(e, id) {
+  if (e.target.classList.contains('wc')) return;
+  const win = document.getElementById(id);
+  if (win.dataset.maximized === '1') return;
+  win.style.zIndex = ++zTop;
+  const rect = win.getBoundingClientRect();
+  dragState = { el: win, ox: e.clientX - rect.left, oy: e.clientY - rect.top };
+  e.preventDefault();
+}
+document.addEventListener('mousemove', e => {
+  if (!dragState) return;
+  const desktop = document.getElementById('desktop');
+  const dr = desktop.getBoundingClientRect();
+  let x = e.clientX - dr.left - dragState.ox;
+  let y = e.clientY - dr.top - dragState.oy;
+  x = Math.max(0, Math.min(x, dr.width - dragState.el.offsetWidth));
+  y = Math.max(0, Math.min(y, dr.height - dragState.el.offsetHeight - 48));
+  dragState.el.style.left = x + 'px';
+  dragState.el.style.top = y + 'px';
+});
+document.addEventListener('mouseup', () => { dragState = null; });
+document.addEventListener('click', e => {
+  if (!e.target.closest('#start-menu') && !e.target.closest('#start-btn')) closeStart();
+  if (!e.target.closest('#notif-panel') && !e.target.closest('#clock')) closeNotif();
+});
+
+// Start menu
+let startVisible = false, notifVisible = false;
+function toggleStart() { startVisible = !startVisible; document.getElementById('start-menu').classList.toggle('visible', startVisible); if (startVisible) closeNotif(); }
+function closeStart() { startVisible = false; document.getElementById('start-menu').classList.remove('visible'); }
+function toggleNotif() { notifVisible = !notifVisible; document.getElementById('notif-panel').classList.toggle('visible', notifVisible); if (notifVisible) closeStart(); }
+function closeNotif() { notifVisible = false; document.getElementById('notif-panel').classList.remove('visible'); }
+function toggleQT(id) { document.getElementById('qt-'+id).classList.toggle('on'); }
+
+// Calculator
+const calcBtns = [['C','%','⌫','÷'],['7','8','9','×'],['4','5','6','−'],['1','2','3','+'],['±','0','.','=']];
+let calcExpr='', calcPrev='', calcOp='', justEq=false;
+function calcPress(val) {
+  const disp=document.getElementById('calc-val'), expr=document.getElementById('calc-expr');
+  if (val==='C') { calcExpr=''; calcPrev=''; calcOp=''; disp.textContent='0'; expr.textContent=''; return; }
+  if (val==='⌫') { calcExpr=calcExpr.slice(0,-1)||''; disp.textContent=calcExpr||'0'; return; }
+  if (['÷','×','−','+'].includes(val)) {
+    calcPrev=calcExpr||disp.textContent; calcOp=val; calcExpr='';
+    expr.textContent=calcPrev+' '+val; justEq=false; return;
+  }
+  if (val==='=') {
+    const a=parseFloat(calcPrev),b=parseFloat(calcExpr||calcPrev);
+    let res;
+    if (calcOp==='+') res=a+b; else if (calcOp==='−') res=a-b;
+    else if (calcOp==='×') res=a*b; else if (calcOp==='÷') res=b!==0?a/b:'Error'; else res=b;
+    expr.textContent=(calcPrev||'')+' '+(calcOp||'')+' '+(calcExpr||'')+' =';
+    disp.textContent=typeof res==='number'?parseFloat(res.toFixed(10)).toString():res;
+    calcExpr=disp.textContent; calcOp=''; justEq=true; return;
+  }
+  if (val==='%') { calcExpr=String(parseFloat(calcExpr||'0')/100); disp.textContent=calcExpr; return; }
+  if (val==='±') { calcExpr=calcExpr.startsWith('-')?calcExpr.slice(1):'-'+(calcExpr||'0'); disp.textContent=calcExpr; return; }
+  if (justEq) { calcExpr=val; justEq=false; } else { calcExpr=(calcExpr==='0'||calcExpr==='')&&val!=='.'?val:calcExpr+val; }
+  disp.textContent=calcExpr;
+}
+const grid=document.getElementById('calc-grid');
+calcBtns.flat().forEach(b => {
+  const btn=document.createElement('button');
+  btn.textContent=b;
+  const isOp=['÷','×','−','+','='].includes(b), isClear=b==='C', isDel=b==='⌫';
+  btn.style.cssText=`padding:15px 0;border-radius:8px;border:none;cursor:pointer;font-size:16px;font-family:'Segoe UI',sans-serif;transition:filter 0.1s;
+    background:${b==='='?'#3b82f6':isOp?'rgba(96,165,250,0.2)':isClear?'rgba(239,68,68,0.2)':isDel?'rgba(255,160,50,0.2)':'rgba(255,255,255,0.07)'};
+    color:${b==='='?'#fff':isOp?'#93c5fd':'#ddd'};`;
+  btn.onmouseenter=()=>btn.style.filter='brightness(1.25)';
+  btn.onmouseleave=()=>btn.style.filter='';
+  btn.onclick=()=>calcPress(b);
+  grid.appendChild(btn);
+});
+
+// Paint
+let paintInited=false, painting=false, lastX=0, lastY=0, currentTool='pen';
+function setTool(t) { currentTool=t; }
+function clearCanvas() {
+  const c=document.getElementById('paint-canvas');
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#1a1c2e'; ctx.fillRect(0,0,c.width,c.height);
+}
+function initPaint() {
+  if (paintInited) return; paintInited=true;
+  const c=document.getElementById('paint-canvas');
+  const container=c.parentElement;
+  c.width=container.offsetWidth; c.height=container.offsetHeight;
+  const ctx=c.getContext('2d');
+  ctx.fillStyle='#1a1c2e'; ctx.fillRect(0,0,c.width,c.height);
+  function getPos(e) {
+    const r=c.getBoundingClientRect();
+    const scaleX=c.width/r.width, scaleY=c.height/r.height;
+    const cx=e.touches?e.touches[0].clientX:e.clientX;
+    const cy=e.touches?e.touches[0].clientY:e.clientY;
+    return [(cx-r.left)*scaleX,(cy-r.top)*scaleY];
+  }
+  c.onmousedown=e=>{ painting=true; [lastX,lastY]=getPos(e); };
+  c.onmouseup=()=>painting=false;
+  c.onmouseleave=()=>painting=false;
+  c.onmousemove=e=>{
+    if (!painting) return;
+    const [x,y]=getPos(e);
+    const sz=parseInt(document.getElementById('brush-size').value);
+    const col=document.getElementById('brush-color').value;
+    ctx.beginPath();
+    ctx.lineWidth=sz; ctx.lineCap='round'; ctx.lineJoin='round';
+    ctx.strokeStyle=currentTool==='eraser'?'#1a1c2e':col;
+    ctx.moveTo(lastX,lastY); ctx.lineTo(x,y); ctx.stroke();
+    [lastX,lastY]=[x,y];
+  };
+}
+</script>
+</body>
+</html>
